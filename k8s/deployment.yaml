@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: voltpredict-api
+  labels:
+    app: voltpredict-api
+    app.kubernetes.io/name: voltpredict
+    app.kubernetes.io/component: inference-api
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  # Two replicas provide basic high availability during rolling updates.
+  # Note: For multi-replica shared audit logging in production cloud clusters,
+  # replace pod-local SQLite with a managed PostgreSQL database via VOLTPREDICT_DATABASE_URL.
+  replicas: 2
+  selector:
+    matchLabels:
+      app: voltpredict-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: voltpredict-api
+        app.kubernetes.io/name: voltpredict
+        app.kubernetes.io/component: inference-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: voltpredict-api
+          image: voltpredict-api:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: VOLTPREDICT_MODEL_PATH
+              value: "/app/artifacts/model.joblib"
+            - name: VOLTPREDICT_METRICS_PATH
+              value: "/app/artifacts/metrics.json"
+            - name: VOLTPREDICT_DATABASE_URL
+              value: "sqlite:////app/data/db/voltpredict.db"
+            # Configurable historical demand risk thresholds (defaults match Phase 2 p75 / p90)
+            - name: VOLTPREDICT_ELEVATED_THRESHOLD_MW
+              value: "64862.75"
+            - name: VOLTPREDICT_CRITICAL_THRESHOLD_MW
+              value: "69066.90"
+          volumeMounts:
+            - name: sqlite-storage
+              mountPath: /app/data/db
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+      volumes:
+        # Writable pod-local directory for SQLite; swap for a PVC or PostgreSQL in multi-node production
+        - name: sqlite-storage
+          emptyDir: {}

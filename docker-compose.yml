@@ -1,0 +1,36 @@
+services:
+  voltpredict-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: voltpredict-api:1.0.0
+    container_name: voltpredict-api
+    ports:
+      - "8000:8000"
+    environment:
+      VOLTPREDICT_MODEL_PATH: /app/artifacts/model.joblib
+      VOLTPREDICT_METRICS_PATH: /app/artifacts/metrics.json
+      VOLTPREDICT_DATABASE_URL: sqlite:////app/data/db/voltpredict.db
+      # Optional overrides for configurable risk bands (empty = Phase 2 p75/p90 defaults)
+      VOLTPREDICT_ELEVATED_THRESHOLD_MW: ${VOLTPREDICT_ELEVATED_THRESHOLD_MW:-}
+      VOLTPREDICT_CRITICAL_THRESHOLD_MW: ${VOLTPREDICT_CRITICAL_THRESHOLD_MW:-}
+    volumes:
+      # Named Docker volume persists SQLite prediction audit logs across container restarts
+      - voltpredict_sqlite_data:/app/data/db
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  voltpredict_sqlite_data:
+    driver: local

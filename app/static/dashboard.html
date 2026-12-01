@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltPredict — Grid Load Forecasting Control Room</title>
+  <style>
+    :root {
+      --bg: #070c16;
+      --surface: #0e1628;
+      --surface-2: #142038;
+      --border: #1e2d4a;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --normal: #10b981;
+      --normal-bg: rgba(16, 185, 129, 0.14);
+      --elevated: #f59e0b;
+      --elevated-bg: rgba(245, 158, 11, 0.15);
+      --critical: #ef4444;
+      --critical-bg: rgba(239, 68, 68, 0.16);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: radial-gradient(circle at top right, #0f1d38 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 20px 48px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-dot.ok {
+      background: var(--normal);
+      box-shadow: 0 0 8px var(--normal);
+    }
+
+    .status-dot.err {
+      background: var(--critical);
+      box-shadow: 0 0 8px var(--critical);
+    }
+
+    .nav-link {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .nav-link:hover {
+      border-color: var(--accent);
+      background: #1a2947;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+
+    .kpi-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .badge.NORMAL { color: var(--normal); background: var(--normal-bg); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge.ELEVATED { color: var(--elevated); background: var(--elevated-bg); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge.CRITICAL { color: var(--critical); background: var(--critical-bg); border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    /* Control Panel */
+    .controls-card {
+      margin-bottom: 18px;
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .section-hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .preset-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: transform 0.08s, border-color 0.15s, background 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #1a2b4a;
+    }
+
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+      color: #bae6fd;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #38bdf8;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.25);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+    }
+
+    button.danger-outline {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    button.danger-outline:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: var(--critical);
+    }
+
+    .slider-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.84rem;
+    }
+
+    .slider-box input[type="range"] {
+      accent-color: var(--accent);
+      width: 140px;
+    }
+
+    .mono-val {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .feedback-banner {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-family: var(--mono);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .feedback-banner.show { display: block; }
+    .feedback-banner.ok {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #a7f3d0;
+    }
+    .feedback-banner.err {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+
+    details.payload-editor {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    details.payload-editor summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .editor-grid { grid-template-columns: 1fr; }
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .field input, .field textarea, select {
+      width: 100%;
+      background: #080f1d;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+    }
+
+    .field textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    /* Chart Card */
+    .chart-card {
+      margin-bottom: 18px;
+      position: relative;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      min-height: 320px;
+      background: #080f1d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    #forecast-svg {
+      display: block;
+      width: 100%;
+      height: 340px;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 0.78rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 10;
+      min-width: 180px;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .disclaimer {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: #cbd5e1;
+      font-size: 0.79rem;
+    }
+
+    /* Bottom Two-Column Panels */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 980px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+    }
+
+    tbody tr.clickable-row { cursor: pointer; }
+    tbody tr.clickable-row:hover { background: rgba(56, 189, 248, 0.08); }
+    tbody tr.winner-row { background: rgba(16, 185, 129, 0.09); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">⚡</div>
+        <div>
+          <h1>VoltPredict Grid Control Room</h1>
+          <p>Renewable Grid Load Forecasting Microservice · Real-Time Inference &amp; Audit Console</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="status-pill" id="health-pill">
+          <span class="status-dot" id="health-dot"></span>
+          <span id="health-text">Checking API...</span>
+        </div>
+        <a class="nav-link" href="/docs" target="_blank" rel="noopener">Swagger UI (/docs)</a>
+        <a class="nav-link" href="/metrics" target="_blank" rel="noopener">Raw Metrics</a>
+        <a class="nav-link" href="/predictions/history" target="_blank" rel="noopener">Audit JSON</a>
+      </div>
+    </header>
+
+    <!-- Live KPI Cards -->
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Active Winning Model</div>
+        <div class="kpi-value" id="kpi-model">—</div>
+        <div class="kpi-sub" id="kpi-accuracy">Loading test benchmarks...</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Peak Predicted Load</div>
+        <div class="kpi-value" id="kpi-peak">—</div>
+        <div class="kpi-sub" id="kpi-peak-time">Run a forecast or click an audit row</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Demand Risk Band</div>
+        <div class="kpi-value" id="kpi-risk">—</div>
+        <div class="kpi-sub" id="kpi-thresholds">Loading thresholds...</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">SQLite Audit Log</div>
+        <div class="kpi-value" id="kpi-logged">—</div>
+        <div class="kpi-sub" id="kpi-latency">Average latency: —</div>
+      </div>
+    </section>
+
+    <!-- Interactive Controls -->
+    <section class="card controls-card">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Interactive Forecast Simulator</div>
+          <div class="section-hint">Pick a 168-hour grid load scenario, optionally scale demand, and call the live FastAPI ML endpoints.</div>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="preset-group">
+          <button type="button" class="preset-btn active" data-preset="opsd">Real OPSD Germany (7 Days)</button>
+          <button type="button" class="preset-btn" data-preset="low">Quiet Weekend (Normal)</button>
+          <button type="button" class="preset-btn" data-preset="peak">Winter Peak Surge (Critical)</button>
+        </div>
+
+        <div class="slider-box">
+          <label for="scale-slider">Demand Scale:</label>
+          <input id="scale-slider" type="range" min="0.75" max="1.25" step="0.01" value="1.00" />
+          <span class="mono-val" id="scale-label">1.00×</span>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <button type="button" class="primary" id="btn-predict-24h">⚡ Predict Next 24 Hours (POST /predict/24h)</button>
+        <button type="button" id="btn-predict-1h">Predict Next 1 Hour (POST /predict)</button>
+        <button type="button" class="danger-outline" id="btn-test-invalid">Test Bad Input (-500 MW -> HTTP 422)</button>
+      </div>
+
+      <div id="feedback-banner" class="feedback-banner"></div>
+
+      <details class="payload-editor">
+        <summary>Inspect or Edit Raw 168-Hour Input Readings</summary>
+        <div class="editor-grid">
+          <div class="field">
+            <label for="input-timestamp">Last Observation Timestamp (UTC ISO-8601)</label>
+            <input id="input-timestamp" type="text" value="2020-09-30T23:00:00Z" />
+          </div>
+          <div class="field">
+            <label for="input-loads">Recent Hourly Loads in MW (168+ comma-separated values, oldest -> newest)</label>
+            <textarea id="input-loads"></textarea>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Forecast Chart -->
+    <section class="card chart-card">
+      <div class="section-header">
+        <div>
+          <div class="section-title" id="chart-title">24-Hour Recursive Grid Load Forecast</div>
+          <div class="section-hint" id="chart-subtitle">Hover over points for exact hourly MW predictions and risk bands.</div>
+        </div>
+      </div>
+
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="forecast-svg" viewBox="0 0 1000 340" preserveAspectRatio="none" aria-label="Grid Load Forecast Chart"></svg>
+        <div id="chart-tooltip" class="chart-tooltip"></div>
+      </div>
+
+      <div class="chart-legend">
+        <span class="legend-item"><span class="swatch" style="background:#64748b;"></span>Past 24h Input Context</span>
+        <span class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>LightGBM Forecast</span>
+        <span class="legend-item"><span class="swatch" style="background:#f59e0b;"></span>ELEVATED Threshold</span>
+        <span class="legend-item"><span class="swatch" style="background:#ef4444;"></span>CRITICAL Threshold</span>
+      </div>
+
+      <div class="disclaimer" id="risk-disclaimer">
+        <strong>Honest Risk Note:</strong> Risk categories (NORMAL, ELEVATED, CRITICAL) are configurable bands based on historical electricity demand percentiles and do NOT represent real-time grid capacity or physical overload detection.
+      </div>
+    </section>
+
+    <!-- Bottom Panels: Model Benchmarks & Live SQLite Audit Log -->
+    <section class="two-col">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="section-title">Model Benchmarks (Untouched Test Set)</div>
+            <div class="section-hint">Real metrics loaded live from <code>GET /metrics</code></div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>1-Step MAE</th>
+                <th>1-Step MAPE</th>
+                <th>24h Rec. RMSE</th>
+                <th>24h Rec. MAPE</th>
+              </tr>
+            </thead>
+            <tbody id="benchmarks-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Loading benchmarks...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="section-title">SQLite Prediction Audit History</div>
+            <div class="section-hint">Click any row to plot its saved forecast on the chart above.</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="history-filter" aria-label="Filter audit history by risk">
+              <option value="">All Risks</option>
+              <option value="NORMAL">NORMAL</option>
+              <option value="ELEVATED">ELEVATED</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+            <button type="button" id="btn-refresh-history">Refresh</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Endpoint</th>
+                <th>Peak MW</th>
+                <th>Risk</th>
+                <th>Latency</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody">
+              <tr><td colspan="5" style="color:var(--muted);">Loading audit history...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Authentic final 168 hourly German electricity grid load readings from OPSD (ending 2020-09-30T23:00:00Z)
+    const REAL_OPSD_168H = [
+      43985.0, 43704.0, 44766.0, 48727.0, 56448.0, 61803.0, 64399.0, 64613.0, 66916.0, 68303.0, 66824.0, 66297.0,
+      65852.0, 64552.0, 62294.0, 61620.0, 60860.0, 61282.0, 59423.0, 55088.0, 51070.0, 47728.0, 45926.0, 43704.0,
+      42666.0, 43144.0, 44284.0, 48295.0, 55199.0, 60690.0, 62959.0, 64479.0, 65756.0, 67005.0, 65994.0, 64681.0,
+      62582.0, 60877.0, 59675.0, 59217.0, 59003.0, 59441.0, 57154.0, 53148.0, 50199.0, 46563.0, 43890.0, 41908.0,
+      40698.0, 40401.0, 40391.0, 40959.0, 43149.0, 45950.0, 49608.0, 52692.0, 54928.0, 56186.0, 56460.0, 54756.0,
+      53348.0, 52456.0, 52499.0, 53687.0, 54384.0, 54322.0, 51430.0, 48135.0, 46496.0, 43097.0, 40480.0, 38777.0,
+      37704.0, 37378.0, 37341.0, 37625.0, 38405.0, 40153.0, 43434.0, 46939.0, 50059.0, 52121.0, 52227.0, 50386.0,
+      48933.0, 47464.0, 47142.0, 48604.0, 50246.0, 51534.0, 49854.0, 47286.0, 46219.0, 43398.0, 41407.0, 40414.0,
+      39860.0, 40207.0, 42254.0, 46180.0, 54773.0, 60862.0, 63206.0, 63599.0, 64594.0, 65635.0, 65791.0, 65568.0,
+      64527.0, 62485.0, 61300.0, 61369.0, 61753.0, 62806.0, 60672.0, 56994.0, 53622.0, 49617.0, 46430.0, 44632.0,
+      44021.0, 44199.0, 45442.0, 49234.0, 56641.0, 61230.0, 63396.0, 64699.0, 66008.0, 67478.0, 67574.0, 66534.0,
+      65415.0, 64276.0, 62336.0, 61883.0, 62160.0, 63759.0, 60830.0, 56775.0, 53356.0, 49467.0, 46652.0, 44895.0,
+      44159.0, 44415.0, 45834.0, 49486.0, 57232.0, 61960.0, 63790.0, 64904.0, 65475.0, 66669.0, 66625.0, 65402.0,
+      64578.0, 63259.0, 61396.0, 61436.0, 61432.0, 63459.0, 61177.0, 57559.0, 54108.0, 49845.0, 46886.0, 45461.0
+    ];
+
+    const PRESETS = {
+      opsd: { timestamp: "2020-09-30T23:00:00Z", scale: 1.00 },
+      low:  { timestamp: "2020-10-03T23:00:00Z", scale: 0.78 },
+      peak: { timestamp: "2020-09-30T23:00:00Z", scale: 1.12 }
+    };
+
+    const state = {
+      thresholds: { elevated_mw: 64862.75, critical_mw: 69066.90 },
+      historyItems: [],
+      lastInputLoads: [...REAL_OPSD_168H]
+    };
+
+    const fmtMW = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 1 }) + " MW";
+    const riskColor = (risk) => risk === "CRITICAL" ? "#ef4444" : (risk === "ELEVATED" ? "#f59e0b" : "#10b981");
+
+    function setBanner(type, message) {
+      const el = document.getElementById("feedback-banner");
+      el.className = `feedback-banner show ${type}`;
+      el.textContent = message;
+    }
+
+    function applyPreset(presetKey, customScale = null) {
+      const preset = PRESETS[presetKey] || PRESETS.opsd;
+      const scale = customScale !== null ? customScale : preset.scale;
+      document.getElementById("scale-slider").value = scale.toFixed(2);
+      document.getElementById("scale-label").textContent = `${scale.toFixed(2)}×`;
+      document.getElementById("input-timestamp").value = preset.timestamp;
+      const scaled = REAL_OPSD_168H.map((v) => +(v * scale).toFixed(1));
+      document.getElementById("input-loads").value = scaled.join(", ");
+      state.lastInputLoads = scaled;
+
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === presetKey);
+      });
+    }
+
+    function readUserPayload() {
+      const ts = document.getElementById("input-timestamp").value.trim();
+      const rawText = document.getElementById("input-loads").value.trim();
+      const loads = rawText.split(/[\s,]+/).filter(Boolean).map((s) => Number(s));
+      return { last_timestamp: ts, recent_loads_mw: loads };
+    }
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        const dot = document.getElementById("health-dot");
+        const txt = document.getElementById("health-text");
+        if (res.ok && data.status === "ok") {
+          dot.className = "status-dot ok";
+          txt.textContent = `Online · ${data.model_name} · SQLite OK`;
+        } else {
+          dot.className = "status-dot err";
+          txt.textContent = "Degraded";
+        }
+        if (data.risk_thresholds) {
+          state.thresholds = data.risk_thresholds;
+          document.getElementById("kpi-thresholds").textContent =
+            `ELEVATED ≥ ${fmtMW(data.risk_thresholds.elevated_mw)} · CRITICAL ≥ ${fmtMW(data.risk_thresholds.critical_mw)}`;
+          document.getElementById("risk-disclaimer").innerHTML =
+            `<strong>Honest Risk Note:</strong> ${data.risk_thresholds.disclaimer}`;
+        }
+      } catch (err) {
+        document.getElementById("health-dot").className = "status-dot err";
+        document.getElementById("health-text").textContent = "API Unreachable";
+      }
+    }
+
+    async function loadMetrics() {
+      try {
+        const res = await fetch("/metrics");
+        if (!res.ok) return;
+        const data = await res.json();
+
+        document.getElementById("kpi-model").textContent = data.best_model;
+        const s1 = data.best_model_test_summary.one_step_ahead;
+        const s24 = data.best_model_test_summary.recursive_24h;
+        document.getElementById("kpi-accuracy").textContent =
+          `1-step MAPE ${s1.mape_pct.toFixed(2)}% · 24h Recursive MAPE ${s24.mape_pct.toFixed(2)}%`;
+
+        const tel = data.service_telemetry;
+        document.getElementById("kpi-logged").textContent = `${tel.total_predictions_logged} logged`;
+        document.getElementById("kpi-latency").textContent =
+          tel.average_latency_ms !== null
+            ? `Avg inference: ${tel.average_latency_ms.toFixed(1)} ms`
+            : "No predictions logged yet";
+
+        const tbody = document.getElementById("benchmarks-tbody");
+        tbody.innerHTML = "";
+        Object.keys(data.test_1step_metrics).forEach((name) => {
+          const m1 = data.test_1step_metrics[name];
+          const m24 = data.test_recursive_24h_metrics[name];
+          const isBest = name === data.best_model;
+          const tr = document.createElement("tr");
+          if (isBest) tr.className = "winner-row";
+          tr.innerHTML = `
+            <td>${isBest ? "★ " : ""}${name}</td>
+            <td>${fmtMW(m1.mae_mw)}</td>
+            <td>${m1.mape_pct.toFixed(2)}%</td>
+            <td>${fmtMW(m24.rmse_mw)}</td>
+            <td>${m24.mape_pct.toFixed(2)}%</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (_) {}
+    }
+
+    async function loadHistory(autoRenderFirst = false) {
+      const risk = document.getElementById("history-filter").value;
+      const url = risk ? `/predictions/history?limit=25&risk_category=${risk}` : "/predictions/history?limit=25";
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        state.historyItems = data.items || [];
+
+        const tbody = document.getElementById("history-tbody");
+        tbody.innerHTML = "";
+        if (!state.historyItems.length) {
+          tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);">No matching audit records yet.</td></tr>`;
+          return;
+        }
+
+        state.historyItems.forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.className = "clickable-row";
+          const shortTs = item.request_timestamp.replace("T", " ").slice(0, 19);
+          tr.innerHTML = `
+            <td>${shortTs}</td>
+            <td><code>${item.endpoint}</code></td>
+            <td>${fmtMW(item.peak_predicted_load_mw)}</td>
+            <td><span class="badge ${item.risk_category}">${item.risk_category}</span></td>
+            <td>${item.prediction_latency_ms.toFixed(1)} ms</td>
+          `;
+          tr.addEventListener("click", () => {
+            renderForecastResult(
+              item.forecast_values,
+              item.peak_predicted_load_mw,
+              item.forecast_values.reduce((a, b) => (b.predicted_load_mw > a.predicted_load_mw ? b : a)).timestamp,
+              item.risk_category,
+              item.prediction_latency_ms,
+              null,
+              `Saved Audit Record (${item.endpoint} · ${shortTs} UTC)`
+            );
+          });
+          tbody.appendChild(tr);
+        });
+
+        if (autoRenderFirst) {
+          const latest24 = state.historyItems.find((x) => x.horizon_hours === 24) || state.historyItems[0];
+          if (latest24) {
+            const peakPt = latest24.forecast_values.reduce((a, b) =>
+              b.predicted_load_mw > a.predicted_load_mw ? b : a
+            );
+            renderForecastResult(
+              latest24.forecast_values,
+              latest24.peak_predicted_load_mw,
+              peakPt.timestamp,
+              latest24.risk_category,
+              latest24.prediction_latency_ms,
+              null,
+              `Latest Logged Forecast (${latest24.endpoint})`
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    function renderForecastResult(points, peakMw, peakTs, overallRisk, latencyMs, pastContext24h, titleNote) {
+      document.getElementById("kpi-peak").textContent = fmtMW(peakMw);
+      document.getElementById("kpi-peak-time").textContent = `Peak at ${peakTs.replace("T", " ").replace("Z", " UTC")} (${latencyMs.toFixed(1)} ms)`;
+      document.getElementById("kpi-risk").innerHTML = `<span class="badge ${overallRisk}">${overallRisk}</span>`;
+      if (titleNote) {
+        document.getElementById("chart-title").textContent = titleNote;
+      }
+      drawChart(points, pastContext24h);
+    }
+
+    function drawChart(forecastPoints, pastContext24h) {
+      const svg = document.getElementById("forecast-svg");
+      const tooltip = document.getElementById("chart-tooltip");
+      tooltip.style.display = "none";
+
+      const W = 1000, H = 340;
+      const pad = { top: 24, right: 32, bottom: 44, left: 74 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const hist = Array.isArray(pastContext24h) && pastContext24h.length ? pastContext24h : [];
+      const totalPts = hist.length + forecastPoints.length;
+      if (totalPts === 0) {
+        svg.innerHTML = `<text x="500" y="170" fill="#94a3b8" text-anchor="middle" font-size="15">Click "Predict Next 24 Hours" above to run a live forecast</text>`;
+        return;
+      }
+
+      const allVals = [
+        ...hist,
+        ...forecastPoints.map((p) => p.predicted_load_mw),
+        state.thresholds.elevated_mw,
+        state.thresholds.critical_mw
+      ];
+      const rawMin = Math.min(...allVals);
+      const rawMax = Math.max(...allVals);
+      const yMin = Math.floor((rawMin - 2500) / 1000) * 1000;
+      const yMax = Math.ceil((rawMax + 2500) / 1000) * 1000;
+
+      const xPos = (i) => pad.left + (totalPts === 1 ? plotW / 2 : (i / (totalPts - 1)) * plotW);
+      const yPos = (val) => pad.top + ((yMax - val) / (yMax - yMin)) * plotH;
+
+      let markup = `
+        <defs>
+          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+      `;
+
+      // Horizontal Y gridlines
+      const ySteps = 5;
+      for (let s = 0; s <= ySteps; s++) {
+        const val = yMin + ((yMax - yMin) * s) / ySteps;
+        const y = yPos(val);
+        markup += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#1e2d4a" stroke-dasharray="3,4"/>`;
+        markup += `<text x="${pad.left - 10}" y="${y + 4}" fill="#94a3b8" font-size="11" text-anchor="end">${Math.round(val).toLocaleString()}</text>`;
+      }
+
+      // Threshold reference lines
+      const yElev = yPos(state.thresholds.elevated_mw);
+      const yCrit = yPos(state.thresholds.critical_mw);
+      markup += `<line x1="${pad.left}" y1="${yElev}" x2="${W - pad.right}" y2="${yElev}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6,5"/>`;
+      markup += `<text x="${W - pad.right - 4}" y="${yElev - 6}" fill="#f59e0b" font-size="11" text-anchor="end">ELEVATED (${Math.round(state.thresholds.elevated_mw).toLocaleString()} MW)</text>`;
+
+      markup += `<line x1="${pad.left}" y1="${yCrit}" x2="${W - pad.right}" y2="${yCrit}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6,5"/>`;
+      markup += `<text x="${W - pad.right - 4}" y="${yCrit - 6}" fill="#ef4444" font-size="11" text-anchor="end">CRITICAL (${Math.round(state.thresholds.critical_mw).toLocaleString()} MW)</text>`;
+
+      // Past 24h history line + NOW divider
+      if (hist.length > 0) {
+        const histPath = hist.map((v, idx) => `${idx === 0 ? "M" : "L"}${xPos(idx).toFixed(1)},${yPos(v).toFixed(1)}`).join(" ");
+        markup += `<path d="${histPath}" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="5,4"/>`;
+        const nowX = xPos(hist.length - 1);
+        markup += `<line x1="${nowX}" y1="${pad.top}" x2="${nowX}" y2="${H - pad.bottom}" stroke="#475569" stroke-width="1.2" stroke-dasharray="2,3"/>`;
+        markup += `<text x="${nowX}" y="${pad.top - 7}" fill="#94a3b8" font-size="11" text-anchor="middle">NOW</text>`;
+      }
+
+      // Forecast area & curve
+      const offset = hist.length;
+      if (forecastPoints.length > 1) {
+        const fcCoords = forecastPoints.map((p, idx) => [xPos(offset + idx), yPos(p.predicted_load_mw)]);
+        const startBridge = hist.length > 0 ? `M${xPos(offset - 1).toFixed(1)},${yPos(hist[hist.length - 1]).toFixed(1)} ` : "";
+        const linePath = startBridge + fcCoords.map(([x, y], i) => `${i === 0 && !startBridge ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        const areaPath =
+          `M${fcCoords[0][0].toFixed(1)},${(H - pad.bottom).toFixed(1)} ` +
+          fcCoords.map(([x, y]) => `L${x.toFixed(1)},${y.toFixed(1)}`).join(" ") +
+          ` L${fcCoords[fcCoords.length - 1][0].toFixed(1)},${(H - pad.bottom).toFixed(1)} Z`;
+        markup += `<path d="${areaPath}" fill="url(#areaGrad)"/>`;
+        markup += `<path d="${linePath}" fill="none" stroke="#38bdf8" stroke-width="2.6"/>`;
+      } else if (hist.length > 0 && forecastPoints.length === 1) {
+        markup += `<line x1="${xPos(offset - 1)}" y1="${yPos(hist[hist.length - 1])}" x2="${xPos(offset)}" y2="${yPos(forecastPoints[0].predicted_load_mw)}" stroke="#38bdf8" stroke-width="2.6"/>`;
+      }
+
+      // X-axis labels
+      forecastPoints.forEach((p, idx) => {
+        const x = xPos(offset + idx);
+        if (forecastPoints.length <= 6 || idx % 3 === 0 || idx === forecastPoints.length - 1) {
+          const hr = p.timestamp.slice(11, 16);
+          markup += `<text x="${x}" y="${H - pad.bottom + 18}" fill="#94a3b8" font-size="11" text-anchor="middle">+${p.step_ahead_hours}h</text>`;
+          markup += `<text x="${x}" y="${H - pad.bottom + 32}" fill="#64748b" font-size="10" text-anchor="middle">${hr}</text>`;
+        }
+      });
+
+      // Interactive forecast dots
+      forecastPoints.forEach((p, idx) => {
+        const cx = xPos(offset + idx).toFixed(1);
+        const cy = yPos(p.predicted_load_mw).toFixed(1);
+        markup += `<circle class="fc-dot" data-idx="${idx}" cx="${cx}" cy="${cy}" r="5" fill="${riskColor(p.risk_category)}" stroke="#070c16" stroke-width="1.8" style="cursor:pointer;"/>`;
+      });
+
+      svg.innerHTML = markup;
+
+      // Tooltip handlers
+      const wrapRect = () => document.getElementById("chart-wrap").getBoundingClientRect();
+      svg.querySelectorAll(".fc-dot").forEach((dot) => {
+        dot.addEventListener("mouseenter", (e) => {
+          const p = forecastPoints[Number(dot.dataset.idx)];
+          tooltip.innerHTML = `
+            <div style="font-weight:700; margin-bottom:4px;">Hour +${p.step_ahead_hours}h · ${p.timestamp.replace("T", " ").replace("Z", " UTC")}</div>
+            <div style="font-family:var(--mono); font-size:0.9rem; color:#38bdf8;">${fmtMW(p.predicted_load_mw)}</div>
+            <div style="margin-top:4px;"><span class="badge ${p.risk_category}">${p.risk_category}</span></div>
+          `;
+          tooltip.style.display = "block";
+          const rect = wrapRect();
+          const left = Math.min(rect.width - 205, Math.max(10, e.clientX - rect.left + 12));
+          const top = Math.max(10, e.clientY - rect.top - 64);
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
+        });
+        dot.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+      });
+    }
+
+    async function runPrediction(endpoint) {
+      const payload = readUserPayload();
+      const buttons = [
+        document.getElementById("btn-predict-24h"),
+        document.getElementById("btn-predict-1h"),
+        document.getElementById("btn-test-invalid")
+      ];
+      buttons.forEach((b) => (b.disabled = true));
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setBanner("err", `HTTP ${res.status} Validation Error:\n${JSON.stringify(data.detail, null, 2)}`);
+          return;
+        }
+
+        const past24 = payload.recent_loads_mw.slice(-24);
+        if (endpoint === "/predict/24h") {
+          setBanner(
+            "ok",
+            `24h Recursive Forecast OK (id=${data.prediction_id}) | Peak: ${fmtMW(data.peak_predicted_load_mw)} at ${data.peak_timestamp} | Risk: ${data.risk_category} | Latency: ${data.prediction_latency_ms} ms`
+          );
+          renderForecastResult(
+            data.forecasts,
+            data.peak_predicted_load_mw,
+            data.peak_timestamp,
+            data.risk_category,
+            data.prediction_latency_ms,
+            past24,
+            "Live 24-Hour Recursive Grid Load Forecast (LightGBM)"
+          );
+        } else {
+          const singlePt = [{
+            step_ahead_hours: 1,
+            timestamp: data.target_timestamp,
+            predicted_load_mw: data.predicted_load_mw,
+            risk_category: data.risk_category
+          }];
+          setBanner(
+            "ok",
+            `1h Forecast OK (id=${data.prediction_id}) | Target ${data.target_timestamp}: ${fmtMW(data.predicted_load_mw)} | Risk: ${data.risk_category} | Latency: ${data.prediction_latency_ms} ms`
+          );
+          renderForecastResult(
+            singlePt,
+            data.peak_predicted_load_mw,
+            data.target_timestamp,
+            data.risk_category,
+            data.prediction_latency_ms,
+            past24,
+            "Live 1-Hour Grid Load Forecast (LightGBM)"
+          );
+        }
+
+        await Promise.all([loadMetrics(), loadHistory(false)]);
+      } catch (err) {
+        setBanner("err", `Request failed: ${err}`);
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    }
+
+    async function testInvalidInput() {
+      const badPayload = {
+        last_timestamp: "2020-09-30T23:00:00Z",
+        recent_loads_mw: [-500.0, ...REAL_OPSD_168H.slice(1)]
+      };
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(badPayload)
+        });
+        const data = await res.json();
+        setBanner(
+          "err",
+          `Pydantic Guard Blocked Bad Request (HTTP ${res.status}) — Zero junk written to SQLite!\nReason: ${data.detail?.[0]?.msg || JSON.stringify(data)}`
+        );
+      } catch (err) {
+        setBanner("err", `Request failed: ${err}`);
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById("scale-slider").addEventListener("input", (e) => {
+      const activeBtn = document.querySelector(".preset-btn.active");
+      const activeKey = activeBtn ? activeBtn.dataset.preset : "opsd";
+      applyPreset(activeKey, Number(e.target.value));
+    });
+
+    document.getElementById("btn-predict-24h").addEventListener("click", () => runPrediction("/predict/24h"));
+    document.getElementById("btn-predict-1h").addEventListener("click", () => runPrediction("/predict"));
+    document.getElementById("btn-test-invalid").addEventListener("click", testInvalidInput);
+    document.getElementById("btn-refresh-history").addEventListener("click", () => loadHistory(false));
+    document.getElementById("history-filter").addEventListener("change", () => loadHistory(false));
+
+    // Initial load (read-only so page refreshes never spam SQLite)
+    applyPreset("opsd");
+    (async function init() {
+      await loadHealth();
+      await Promise.all([loadMetrics(), loadHistory(true)]);
+    })();
+  </script>
+</body>
+</html>
